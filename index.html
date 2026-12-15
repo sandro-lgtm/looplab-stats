@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Loop Lab Stundenstand</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap">
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--fg:#10201d;--mut:#5d716c;--line:#d9e3e0;--acc:#0e8f7e;--acc2:#e0733a;--ok:#0e8f7e;--warn:#c2410c;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1513;--card:#12201d;--fg:#e6f1ee;--mut:#8aa19b;--line:#22352f;--acc:#3cc9b3;--acc2:#f0955e;--ok:#3cc9b3;--warn:#f0955e;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 Inter,system-ui,sans-serif;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 32px max(16px,env(safe-area-inset-left))}
+main{max-width:1000px;margin:0 auto;display:grid;gap:16px}
+h1{font:700 1.6rem/1.1 "Space Grotesk",sans-serif;margin:8px 0 0}
+h2{font:600 .78rem/1 Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 0 10px}
+.sub{color:var(--mut);font-size:.85rem}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.k,.card{background:var(--card);border:1px solid var(--line);padding:14px 16px}
+.k b{display:block;font:700 1.7rem/1.1 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+.k span{color:var(--mut);font-size:.8rem}
+.bar{height:10px;background:var(--line);margin-top:8px}.bar i{display:block;height:100%;background:var(--acc)}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--mut);font:11px Inter,sans-serif}
+.gut{color:var(--ok)}.schlecht{color:var(--warn)}
+</style></head><body><main>
+<header><h1>Loop Lab · Stundenstand</h1><div class="sub" id="stand">lädt …</div></header>
+<section class="kpis" id="kpis"></section>
+<section class="card"><h2>Aufrufe je Stunde</h2><div id="c1"></div><div class="sub" id="n1"></div></section>
+<section class="card"><h2>Abonnenten</h2><div id="c2"></div></section>
+<section class="card"><h2>YPP: 10 Mio. Shorts-Aufrufe in 90 Tagen · Frist 31.01.2027</h2><div id="ypp"></div></section>
+<footer class="sub">Quelle ab 15.12.2026 22 Uhr: öffentliche Kanalseite, stündlich gemessen. Davor: Stundenbalken aus YouTube Studio. Die Kanalseite zählt Aufrufe mit einigen Stunden Verzug.</footer>
+</main>
+<script>
+const f=n=>Math.round(n).toLocaleString('de-DE');
+const ZIEL_TAG=240000,ZIEL=1e7,FRIST=new Date('2027-01-31T23:59');
+function stunden(d){
+  const m=new Map(d.seed.stunden.map(s=>[s.zeit.slice(0,13),s.aufrufe]));
+  const ms=d.messungen;
+  for(let i=1;i<ms.length;i++){const dv=ms[i].aufrufe-ms[i-1].aufrufe;if(dv<0)continue;const k=ms[i].zeit.slice(0,13);m.set(k,(m.get(k)||0)+dv)}
+  return [...m.entries()].sort().map(([k,v])=>({t:new Date(k+':00'),v}))
+}
+function balken(el,xs){
+  const W=960,H=240,p=34,n=xs.length,bw=(W-p)/n,max=Math.max(...xs.map(x=>x.v),ZIEL_TAG/24)*1.08;
+  let s=`<svg viewBox="0 0 ${W} ${H+22}">`;
+  [0,.25,.5,.75,1].forEach(g=>{const y=H-g*H;s+=`<line x1="${p}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="0" y="${y+4}">${f(g*max/1000)}k</text>`});
+  const zy=H-(ZIEL_TAG/24)/max*H;
+  xs.forEach((x,i)=>{const h=x.v/max*H;s+=`<rect x="${p+i*bw+1}" y="${H-h}" width="${Math.max(bw-2,1)}" height="${h}" fill="${x.v>=ZIEL_TAG/24?'var(--acc)':'var(--acc2)'}"><title>${x.t.toLocaleString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}: ${f(x.v)}</title></rect>`;
+    if(x.t.getHours()%6==0)s+=`<text x="${p+i*bw}" y="${H+15}">${x.t.getHours()==0?x.t.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}):x.t.getHours()+'h'}</text>`});
+  s+=`<line x1="${p}" x2="${W}" y1="${zy}" y2="${zy}" stroke="var(--fg)" stroke-dasharray="4 4"/><text x="${W-4}" y="${zy-4}" text-anchor="end">Ziel 10k/Std</text></svg>`;
+  el.innerHTML=s
+}
+function linie(el,pts){
+  const W=960,H=200,p=40,t0=pts[0].t,t1=pts.at(-1).t,max=Math.max(...pts.map(x=>x.v))*1.1;
+  const X=t=>p+(t-t0)/(t1-t0||1)*(W-p-8),Y=v=>H-v/max*H;
+  let s=`<svg viewBox="0 0 ${W} ${H+22}">`;
+  [0,.5,1].forEach(g=>s+=`<line x1="${p}" x2="${W}" y1="${Y(g*max)}" y2="${Y(g*max)}" stroke="var(--line)"/><text x="0" y="${Y(g*max)+4}">${f(g*max)}</text>`);
+  s+=`<polyline fill="none" stroke="var(--acc)" stroke-width="2.5" points="${pts.map(x=>X(x.t)+','+Y(x.v)).join(' ')}"/>`;
+  pts.forEach(x=>s+=`<circle cx="${X(x.t)}" cy="${Y(x.v)}" r="3" fill="var(--acc)"><title>${x.t.toLocaleString('de-DE')}: ${f(x.v)}</title></circle>`);
+  s+=`<text x="${p}" y="${H+15}">${t0.toLocaleDateString('de-DE')}</text><text x="${W}" y="${H+15}" text-anchor="end">${t1.toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</text></svg>`;
+  el.innerHTML=s
+}
+function abosVor(pts,t){let b=null;for(const x of pts)if(x.t<=t)b=x;return b}
+async function laden(){
+  const d=await (await fetch('data.json?'+Date.now())).json();
+  const xs=stunden(d),last=d.messungen.at(-1);
+  const abos=[...d.seed.abos.map(a=>({t:new Date(a.zeit),v:a.abos})),...d.messungen.map(m=>({t:new Date(m.zeit),v:+m.abos}))].sort((a,b)=>a.t-b.t);
+  const jetzt=abos.at(-1),vor24=abosVor(abos,new Date(jetzt.t-864e5));
+  const h24=xs.slice(-24).reduce((a,x)=>a+x.v,0),h1=xs.at(-1)?.v||0;
+  const total=+last.aufrufe,proTag=h24,tage=(ZIEL-total)/Math.max(proTag,1);
+  const eta=new Date(Date.now()+tage*864e5);
+  document.getElementById('stand').textContent='Stand '+new Date(d.aktualisiert).toLocaleString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' Uhr · aktualisiert sich stündlich';
+  document.getElementById('kpis').innerHTML=[
+    ['Abonnenten',f(jetzt.v),vor24?`+${f(jetzt.v-vor24.v)} in 24 Std.`:'—'],
+    ['Aufrufe letzte 24 Std.',f(h24),`<span class="${h24>=ZIEL_TAG?'gut':'schlecht'}">Ziel ${f(ZIEL_TAG)} (${Math.round(h24/ZIEL_TAG*100)} %)</span>`],
+    ['Letzte Stunde',f(h1),'Ziel 10.000'],
+    ['Aufrufe gesamt',f(total),`${last.videos} Videos`]
+  ].map(([a,b,c])=>`<div class="k"><span>${a}</span><b>${b}</b><span>${c}</span></div>`).join('');
+  balken(document.getElementById('c1'),xs.slice(-72));
+  document.getElementById('n1').textContent='Grün = Stundenziel 10.000 erreicht, orange = darunter. Letzte 72 Stunden.';
+  linie(document.getElementById('c2'),abos);
+  const pz=total/ZIEL*100;
+  document.getElementById('ypp').innerHTML=`<div class="k" style="border:0;padding:0"><b>${pz.toFixed(1).replace('.',',')} %</b><span>${f(total)} von 10.000.000 · beim Tempo der letzten 24 Std. erreicht am <b style="display:inline;font-size:1em" class="${eta<=FRIST?'gut':'schlecht'}">${eta.toLocaleDateString('de-DE')}</b> (Frist 31.01.2027)</span><div class="bar"><i style="width:${Math.min(pz,100)}%"></i></div></div>`
+}
+laden().catch(e=>document.getElementById('stand').textContent='Daten nicht geladen: '+e.message);
+setInterval(()=>laden().catch(()=>{}),6e5);
+</script></body></html>
